@@ -1,0 +1,59 @@
+@startuml diagrama_er
+title Sistema de Biblioteca - Diagrama Entidade-Relacionamento (mapeamento ORM)
+
+skinparam linetype ortho
+
+entity "categoria" as categoria {
+  * id : INTEGER <<PK>>
+  --
+  nome : VARCHAR(120)
+  descricao : VARCHAR(255)
+}
+
+entity "livro" as livro {
+  * id : INTEGER <<PK>>
+  --
+  titulo : VARCHAR(200)
+  isbn : VARCHAR(20)
+  ano_publicacao : INTEGER
+  categoria_id : INTEGER <<FK>>
+}
+
+entity "detalhe_livro" as detalhe_livro {
+  * id : INTEGER <<PK>>
+  --
+  livro_id : INTEGER <<FK, UNIQUE>>
+  sinopse : TEXT
+  num_paginas : INTEGER
+  editora : VARCHAR(120)
+}
+
+entity "membro" as membro {
+  * id : INTEGER <<PK>>
+  --
+  nome : VARCHAR(120)
+  email : VARCHAR(120)
+}
+
+entity "emprestimo" as emprestimo {
+  * id : INTEGER <<PK>>
+  --
+  membro_id : INTEGER <<FK>>
+  data_emprestimo : DATE
+  data_devolucao : DATE
+}
+
+entity "item_emprestimo" as item_emprestimo {
+  * emprestimo_id : INTEGER <<PK, FK>>
+  * livro_id : INTEGER <<PK, FK>>
+  --
+  data_devolucao_prevista : DATE
+}
+
+categoria ||--o{ livro : "1:N"
+livro ||--|| detalhe_livro : "1:1"
+membro ||--o{ emprestimo : "1:N"
+emprestimo ||--o{ item_emprestimo : "N:M (assoc.)"
+livro ||--o{ item_emprestimo : "N:M (assoc.)"
+
+@enduml
