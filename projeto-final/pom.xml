@@ -24,6 +24,7 @@
 
   <modules>
     <module>integracao-comum</module>
+    <module>clinica-api</module>
   </modules>
 
   <properties>
