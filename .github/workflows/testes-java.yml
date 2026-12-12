@@ -1,0 +1,99 @@
+# Roda os testes dos backends Java (projeto-final/) a cada push na main e em cada PR.
+# Sobe um Redis 7 de verdade: sem ele o RedisStreamsTest seria pulado em silêncio.
+# O resumo de cada execução aparece na aba Actions (Summary) e falha se algum teste for pulado.
+name: Testes Java
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "projeto-final/**"
+      - ".github/workflows/testes-java.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "projeto-final/**"
+      - ".github/workflows/testes-java.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-java-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: Maven verify (Java 17 + Redis 7)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      REDIS_URI: redis://localhost:6379
+
+    defaults:
+      run:
+        working-directory: projeto-final
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Instalar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+          cache-dependency-path: projeto-final/**/pom.xml
+
+      - name: Compilar e rodar os testes
+        run: mvn -B -ntp verify
+
+      - name: Resumo dos testes
+        if: always()
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, sys, xml.etree.ElementTree as ET
+
+          linhas, total = [], [0, 0, 0, 0]
+          for arq in sorted(glob.glob("*/target/surefire-reports/TEST-*.xml")):
+              s = ET.parse(arq).getroot()
+              n = [int(s.get(k, 0)) for k in ("tests", "failures", "errors", "skipped")]
+              total = [a + b for a, b in zip(total, n)]
+              icone = "❌" if n[1] + n[2] else ("⚠️" if n[3] else "✅")
+              classe = s.get("name").rsplit(".", 1)[-1]
+              linhas.append(f"| {icone} | {arq.split('/')[0]} | {classe} | {n[0]} | {n[1]} | {n[2]} | {n[3]} |")
+
+          print("## Testes Java\n")
+          if not linhas:
+              print("❌ Nenhum relatório de teste encontrado (a compilação falhou?).")
+              sys.exit(1)
+          print("| | Módulo | Classe de teste | Testes | Falhas | Erros | Pulados |")
+          print("|---|---|---|---:|---:|---:|---:|")
+          print("\n".join(linhas))
+          print(f"| | **Total** | | **{total[0]}** | **{total[1]}** | **{total[2]}** | **{total[3]}** |\n")
+          if total[3]:
+              print("⚠️ Teste pulado conta como falha aqui: o Redis do job não respondeu.")
+          sys.exit(1 if total[1] + total[2] + total[3] else 0)
+          PY
+
+      - name: Guardar os relatórios do Surefire
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorios-surefire
+          path: projeto-final/*/target/surefire-reports/
+          if-no-files-found: ignore
